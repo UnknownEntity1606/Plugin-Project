@@ -1,0 +1,58 @@
+name: Build MioCority plugins
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths:
+      - 'MioCority-0.1.10-alpha-verification-fix-SOURCE.zip'
+      - '.github/workflows/build-miocority.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Extract source archive
+        run: |
+          mkdir source
+          unzip -q MioCority-0.1.10-alpha-verification-fix-SOURCE.zip -d source
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Gradle 9.2.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.2.1'
+
+      - name: Verify NPC source wiring
+        working-directory: source
+        run: |
+          bash MioCombat/tools/verify-ai.sh
+          bash MioCombat/tools/verify-model-integration.sh
+          curl --fail --location https://api.purpurmc.org/v2/purpur/26.3/2658/download --output /tmp/purpur-26.3.jar
+          bash MioCombat/tools/verify-native-runtime.sh /tmp/purpur-26.3.jar
+          bash MioCombat/tools/verify-npc-test-prerequisites.sh
+          bash MioCombat/tools/verify-test-stick.sh
+
+      - name: Build and package plugins
+        working-directory: source
+        run: |
+          gradle --gradle-user-home "$PWD/MioCore/gradle-cache" clean build
+          python3 package-release.py
+
+      - name: Upload plugin bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: MioCority-0.1.10-alpha-plugins
+          path: source/dist/MioCority-0.1.10-alpha-plugins.zip
+          if-no-files-found: error
