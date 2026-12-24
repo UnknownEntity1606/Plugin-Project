@@ -4,9 +4,6 @@ on:
   workflow_dispatch:
   push:
     branches: [main, master]
-    paths:
-      - 'MioCority-0.1.10-alpha-verification-fix-SOURCE.zip'
-      - '.github/workflows/build-miocority.yml'
 
 permissions:
   contents: read
