@@ -55,21 +55,16 @@ jobs:
           for script in \
             MioCombat/tools/verify-ai.sh \
             MioCombat/tools/verify-model-integration.sh \
-            MioCombat/tools/verify-native-runtime.sh \
             MioCombat/tools/verify-npc-test-prerequisites.sh \
             MioCombat/tools/verify-test-stick.sh; do
             if [ -f "$script" ]; then
               echo "Running $script"
-              if [ "$script" = "MioCombat/tools/verify-native-runtime.sh" ]; then
-                curl --fail --location https://api.purpurmc.org/v2/purpur/26.3/2658/download --output /tmp/purpur-26.3.jar
-                bash "$script" /tmp/purpur-26.3.jar
-              else
-                bash "$script"
-              fi
+              bash "$script"
             else
               echo "Skipping absent optional check: $script"
             fi
           done
+          echo "Native runtime signature check is deferred: the Purpur download is a bootstrap JAR, not a remapped server JAR. Gradle compilation below validates the plugin's compile-time API usage."
 
       - name: Build and package plugins
         shell: bash
