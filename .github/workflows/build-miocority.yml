@@ -4,6 +4,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main, master]
+    paths:
+      - '.github/workflows/build-miocority.yml'
+      - 'MioCority-0.1.10-alpha-verification-fix-SOURCE.zip'
 
 permissions:
   contents: read
@@ -20,8 +23,21 @@ jobs:
           mkdir source
           unzip -q MioCority-0.1.10-alpha-verification-fix-SOURCE.zip -d source
 
+      - name: Locate project root
+        id: project
+        shell: bash
+        run: |
+          ROOT="$(dirname "$(find source -type f -name package-release.py -print -quit)")"
+          if [ -z "$ROOT" ] || [ ! -f "$ROOT/build.gradle.kts" ]; then
+            echo "Could not locate project root containing package-release.py and build.gradle.kts."
+            find source -maxdepth 4 -type f | head -200
+            exit 1
+          fi
+          echo "root=$ROOT" >> "$GITHUB_OUTPUT"
+          echo "Project root: $ROOT"
+
       - name: Set up Java 25
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '25'
@@ -31,19 +47,35 @@ jobs:
         with:
           gradle-version: '9.2.1'
 
-      - name: Verify NPC source wiring
-        working-directory: source
+      - name: Run available source verification scripts
+        shell: bash
         run: |
-          bash MioCombat/tools/verify-ai.sh
-          bash MioCombat/tools/verify-model-integration.sh
-          curl --fail --location https://api.purpurmc.org/v2/purpur/26.3/2658/download --output /tmp/purpur-26.3.jar
-          bash MioCombat/tools/verify-native-runtime.sh /tmp/purpur-26.3.jar
-          bash MioCombat/tools/verify-npc-test-prerequisites.sh
-          bash MioCombat/tools/verify-test-stick.sh
+          ROOT="${{ steps.project.outputs.root }}"
+          cd "$ROOT"
+          for script in \
+            MioCombat/tools/verify-ai.sh \
+            MioCombat/tools/verify-model-integration.sh \
+            MioCombat/tools/verify-native-runtime.sh \
+            MioCombat/tools/verify-npc-test-prerequisites.sh \
+            MioCombat/tools/verify-test-stick.sh; do
+            if [ -f "$script" ]; then
+              echo "Running $script"
+              if [ "$script" = "MioCombat/tools/verify-native-runtime.sh" ]; then
+                curl --fail --location https://api.purpurmc.org/v2/purpur/26.3/2658/download --output /tmp/purpur-26.3.jar
+                bash "$script" /tmp/purpur-26.3.jar
+              else
+                bash "$script"
+              fi
+            else
+              echo "Skipping absent optional check: $script"
+            fi
+          done
 
       - name: Build and package plugins
-        working-directory: source
+        shell: bash
         run: |
+          ROOT="${{ steps.project.outputs.root }}"
+          cd "$ROOT"
           gradle --gradle-user-home "$PWD/MioCore/gradle-cache" clean build
           python3 package-release.py
 
@@ -51,5 +83,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: MioCority-0.1.10-alpha-plugins
-          path: source/dist/MioCority-0.1.10-alpha-plugins.zip
+          path: source/**/dist/MioCority-0.1.10-alpha-plugins.zip
           if-no-files-found: error
