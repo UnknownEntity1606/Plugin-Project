@@ -1,4 +1,4 @@
-name: Build MioCority plugins
+name: Build MioCore only
 
 on:
   workflow_dispatch:
@@ -27,9 +27,9 @@ jobs:
         id: project
         shell: bash
         run: |
-          ROOT="$(dirname "$(find source -type f -name package-release.py -print -quit)")"
-          if [ -z "$ROOT" ] || [ ! -f "$ROOT/build.gradle.kts" ]; then
-            echo "Could not locate project root containing package-release.py and build.gradle.kts."
+          ROOT="$(dirname "$(find source -type f -name settings.gradle.kts -print -quit)")"
+          if [ -z "$ROOT" ] || [ ! -f "$ROOT/build.gradle.kts" ] || [ ! -d "$ROOT/MioCore" ]; then
+            echo "Could not locate project root with MioCore module."
             find source -maxdepth 4 -type f | head -200
             exit 1
           fi
@@ -47,36 +47,31 @@ jobs:
         with:
           gradle-version: '9.2.1'
 
-      - name: Run available source verification scripts
+      - name: Build MioCore only
         shell: bash
         run: |
           ROOT="${{ steps.project.outputs.root }}"
           cd "$ROOT"
-          for script in \
-            MioCombat/tools/verify-ai.sh \
-            MioCombat/tools/verify-model-integration.sh \
-            MioCombat/tools/verify-npc-test-prerequisites.sh \
-            MioCombat/tools/verify-test-stick.sh; do
-            if [ -f "$script" ]; then
-              echo "Running $script"
-              bash "$script"
-            else
-              echo "Skipping absent optional check: $script"
-            fi
-          done
-          echo "Native runtime signature check is deferred: the Purpur download is a bootstrap JAR, not a remapped server JAR. Gradle compilation below validates the plugin's compile-time API usage."
+          gradle --gradle-user-home "$PWD/MioCore/gradle-cache" :MioCore:clean :MioCore:build
 
-      - name: Build and package plugins
+      - name: Package MioCore only
         shell: bash
         run: |
           ROOT="${{ steps.project.outputs.root }}"
           cd "$ROOT"
-          gradle --gradle-user-home "$PWD/MioCore/gradle-cache" clean build
-          python3 package-release.py
+          mkdir -p dist
+          mapfile -t JARS < <(find MioCore/build/libs -maxdepth 1 -type f -name '*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' | sort)
+          if [ "${#JARS[@]}" -eq 0 ]; then
+            echo "MioCore build produced no JAR."
+            find MioCore/build -maxdepth 4 -type f -print || true
+            exit 1
+          fi
+          printf 'Including: %s\\n' "${JARS[@]}"
+          zip -j dist/MioCore-only.zip "${JARS[@]}"
 
-      - name: Upload plugin bundle
+      - name: Upload MioCore artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MioCority-0.1.10-alpha-plugins
-          path: source/**/dist/MioCority-0.1.10-alpha-plugins.zip
+          name: MioCore-only
+          path: ${{ steps.project.outputs.root }}/dist/MioCore-only.zip
           if-no-files-found: error
