@@ -75,3 +75,5 @@ jobs:
           name: MioCore-only
           path: ${{ steps.project.outputs.root }}/dist/MioCore-only.zip
           if-no-files-found: error
+
+# Build requested from ChatGPT on 2026-12-25.
